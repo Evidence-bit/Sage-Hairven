@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sage Hairven</title>
+<script src="https://js.paystack.co/v1/inline.js"></script>
+<style>
+:root{
+--primary:#c85f74;
+--light:#fff6f8;
+--dark:#2e1f25;
+}
+
+body{
+margin:0;
+font-family:'Segoe UI',sans-serif;
+background:var(--light);
+color:var(--dark);
+}
+
+/* NAV */
+nav{
+display:flex;
+justify-content:space-between;
+padding:15px 25px;
+background:rgba(255,255,255,0.9);
+backdrop-filter:blur(10px);
+position:sticky;
+top:0;
+}
+
+nav h3{
+cursor:pointer;
+color:var(--primary);
+}
+
+nav button{
+margin-left:10px;
+padding:8px 14px;
+border:none;
+border-radius:20px;
+background:var(--primary);
+color:white;
+cursor:pointer;
+}
+
+/* PAGES */
+.page{display:none;padding:25px;}
+.active{display:block;}
+
+.hero{
+text-align:center;
+padding:60px 20px;
+}
+
+.hero h1{
+font-size:2.5rem;
+}
+
+.btn{
+background:var(--primary);
+color:white;
+padding:12px 20px;
+border:none;
+border-radius:25px;
+cursor:pointer;
+}
+
+/* PRODUCTS */
+.products{
+display:grid;
+grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+gap:20px;
+}
+
+.card{
+background:white;
+padding:15px;
+border-radius:15px;
+box-shadow:0 10px 25px rgba(0,0,0,0.05);
+}
+
+/* CART */
+.cart{
+position:fixed;
+right:-350px;
+top:0;
+width:350px;
+height:100%;
+background:white;
+padding:20px;
+transition:0.3s;
+box-shadow:-10px 0 40px rgba(0,0,0,0.1);
+z-index:100;
+}
+
+.cart.open{right:0;}
+
+/* ADMIN */
+.admin{
+background:#111;
+color:white;
+padding:20px;
+}
+</style>
+</head>
+<body>
+<nav>
+<h3 onclick="go('home')">🌿 Sage Hairven</h3>
+<div>
+<button onclick="go('quiz')">Quiz</button>
+<button onclick="go('shop')">Shop</button>
+<button onclick="toggleCart()">Cart (<span id="count">0</span>)</button>
+</div>
+</nav>
+<!-- HOME -->
+<div id="home" class="page active hero">
+<h1>Hair care, elevated</h1>
+<p>Personalized routines + premium products</p>
+<button class="btn" onclick="go('quiz')">Start Hair Quiz</button>
+</div>
+<!-- QUIZ -->
+<div id="quiz" class="page">
+<h2>Hair Quiz</h2>
+<p>Hair Type</p>
+<select id="type">
+<option>Type 2</option>
+<option>Type 3</option>
+<option>Type 4</option>
+</select>
+<p>Concern</p>
+<select id="concern">
+<option>Dryness</option>
+<option>Breakage</option>
+<option>Hair Loss</option>
+</select>
+<button class="btn" onclick="getPlan()">Get My Plan</button>
+<div id="result"></div>
+</div>
+<!-- SHOP -->
+<div id="shop" class="page">
+<h2>Shop</h2>
+<div class="products" id="products"></div>
+</div>
+<!-- CART -->
+<div class="cart" id="cart">
+<h3>Your Cart</h3>
+<div id="cartItems"></div>
+<h4>Total: ₦<span id="total">0</span></h4>
+<input id="email" placeholder="Email"><br><br>
+<button class="btn" onclick="pay()">Checkout</button>
+</div>
+<!-- ADMIN (hidden access via URL #admin) -->
+<div id="admin" class="page admin">
+<h2>Admin Dashboard</h2>
+<p>Only you should access this</p>
+<input id="newProduct" placeholder="Product name">
+<input id="newPrice" placeholder="Price">
+<button onclick="addProduct()">Add Product</button>
+<div id="adminProducts"></div>
+</div>
+<script>
+
+/* NAVIGATION */
+function go(page){
+document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+document.getElementById(page).classList.add('active');
+}
+
+/* QUIZ */
+function getPlan(){
+let t = document.getElementById("type").value;
+let c = document.getElementById("concern").value;
+
+let res = "";
+
+if(t==="Type 4") res="Heavy moisture + oils recommended.";
+if(t==="Type 3") res="Balanced creams and gels.";
+if(t==="Type 2") res="Lightweight hydration.";
+
+if(c==="Hair Loss") res+=" Add growth oils.";
+if(c==="Breakage") res+=" Use protein treatments.";
+
+document.getElementById("result").innerHTML="<p>"+res+"</p>";
+}
+
+/* PRODUCTS */
+let products = JSON.parse(localStorage.getItem("products")) || [
+{id:1,name:"Growth Oil",price:3000},
+{id:2,name:"Hydrating Cream",price:4000}
+];
+
+let cart=[];
+
+function renderProducts(){
+productsGrid = products.map(p=>`
+<div class="card">
+<h4>${p.name}</h4>
+<p>₦${p.price}</p>
+<button onclick="add(${p.id})">Add</button>
+</div>`).join("");
+
+document.getElementById("products").innerHTML=productsGrid;
+}
+
+function add(id){
+let p=products.find(x=>x.id===id);
+cart.push(p);
+updateCart();
+}
+
+function updateCart(){
+document.getElementById("count").innerText=cart.length;
+
+document.getElementById("cartItems").innerHTML=cart.map(i=>`<p>${i.name} - ₦${i.price}</p>`).join("");
+
+document.getElementById("total").innerText=cart.reduce((s,i)=>s+i.price,0);
+}
+
+/* CART */
+function toggleCart(){
+document.getElementById("cart").classList.toggle("open");
+}
+
+/* PAYMENT */
+function pay(){
+let email=document.getElementById("email").value;
+let amount=cart.reduce((s,i)=>s+i.price,0)*100;
+
+if(!email){alert("Enter email");return;}
+
+let handler=PaystackPop.setup({
+key:"YOUR_PUBLIC_KEY",
+email:email,
+amount:amount,
+currency:"NGN",
+callback:function(){
+alert("Payment successful!");
+cart=[];
+updateCart();
+}
+});
+
+handler.openIframe();
+}
+
+/* ADMIN */
+function addProduct(){
+let name=document.getElementById("newProduct").value;
+let price=parseInt(document.getElementById("newPrice").value);
+
+products.push({id:Date.now(),name,price});
+localStorage.setItem("products",JSON.stringify(products));
+renderProducts();
+renderAdmin();
+}
+
+function renderAdmin(){
+document.getElementById("adminProducts").innerHTML=products.map(p=>`<p>${p.name} - ₦${p.price}</p>`).join("");
+}
+
+/* INIT */
+renderProducts();
+renderAdmin();
+
+/* SECRET ADMIN ACCESS */
+if(window.location.hash === "#admin"){
+go("admin");
+}
+
+</script>
+
+</body>
+</html>
